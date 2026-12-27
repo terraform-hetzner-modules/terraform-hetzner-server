@@ -39,14 +39,19 @@ Terraform ignores changes to `ssh_keys` after server creation.
 ### Images and initialization
 
 Choose an image name or ID through `image`, or discover an image with `image_selector`.
-The selector filters for the server architecture and can choose the most recent matching image.
+Leave `image` null to select by label with `image_selector.with_selector`. The selector filters by server
+architecture and `with_status`. With `most_recent = true`, a newer matching snapshot can replace the server.
 `allow_deprecated_images` is retained for compatibility and has no effect; use
 `image_selector.include_deprecated` to control discovery.
 
 `cloud_init.config` is rendered as YAML before the ordered `cloud_init.parts`. Use the part fields to
-control MIME filenames, content types, and merge behavior. `user_data` takes precedence over rendered
-cloud-init. Set `cloud_init_enabled = false` to skip rendering; with null `user_data`, no user data is
-sent.
+control MIME filenames, content types and merge behavior. Set `cloud_init.include_config = false` for
+custom parts only. Use `cloud_init.boundary` to change the MIME boundary.
+
+Raw `user_data` takes precedence even when its value is unknown until apply. Set `cloud_init_enabled = false`
+to skip rendering. With null `user_data`, this sends no user data. Changing user data can replace the server.
+The sensitive `cloud_init_rendered` output contains the full payload. The `user_data` output normally holds
+the provider's hash.
 
 ### Networking and placement
 
@@ -55,20 +60,29 @@ for separate resources attached afterward. Both support multiple networks; choos
 server. Keep inline networks for private-only servers and workloads that need networking on first boot.
 The singular `private_network` input remains for compatibility and cannot be combined with either map.
 Prefer `subnet_id` for dependency ordering, or establish a dependency when supplying `network_id`.
+An inline network accepts both IDs if they match. A separate attachment needs exactly one.
+Attach the server only once per network, even if the network has multiple subnets.
+
+Use the `network_attachments` output for dependencies that require completed attachments. The server
+`id` alone does not guarantee connectivity. The `network` output describes inline networks only.
+Changing an attachment's server, network, subnet or IP can replace it. Alias IPs can change in place.
+[Import existing connections](docs/UPGRADING.md#taking-over-existing-resources) before switching from inline networks.
 
 `networking` controls each public IP family and can use independently managed Primary IP IDs.
-Use `placement_group.enabled = true` to create a spread group, or supply an existing
+Set `location = null` to let Hetzner choose a location. Use `placement_group.enabled = true` to create
+a spread group named after the server by default, or supply an existing
 `placement_group_id`. The [placement-group submodule](modules/placement-group) also manages groups
 independently. Keep one owner for firewall and network associations.
 
 ### Lifecycle and snapshots
 
 `enable_protection` controls server deletion and rebuild protection. `create_server = false` disables
-server creation and plans removal if the module already manages a server. Review plans before changing
+server creation and plans removal of the server and its managed placement group. Review plans before changing
 images, location, storage, or other settings that can replace infrastructure.
 
-The [snapshot submodule](modules/snapshot) captures a manual point-in-time image. Coordinate any required
-quiescing before capture.
+Set `timeouts.create` to override the server creation timeout.
+The [snapshot submodule](modules/snapshot), available since v2.1, captures an image only when called explicitly.
+Coordinate any required quiescing before capture.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -162,8 +176,8 @@ quiescing before capture.
 
 ## Contributing
 
-See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for local checks and contribution guidelines, and
-[UPGRADING.md](docs/UPGRADING.md) for compatibility and live acceptance checks.
+Read the [upgrade guide](docs/UPGRADING.md) before changing versions.
+See the [contribution guide](docs/CONTRIBUTING.md#development-checks) for development checks and live acceptance.
 The [architecture guide](docs/ARCHITECTURE.md) explains resource ownership and omissions.
 The [generated schema report](docs/SCHEMA.md) lists the provider fields.
 

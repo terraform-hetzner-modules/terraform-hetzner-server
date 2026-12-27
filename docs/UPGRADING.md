@@ -1,124 +1,86 @@
-# Upgrade guide
+# Upgrading `terraform-hetzner-server`
 
-This module requires `hetznercloud/hcloud ~> 1.70` and Terraform >= 1.7.
-The test matrix covers Terraform 1.7.5/1.16.6 and OpenTofu 1.8.8/1.13.1.
-The server module also requires `hashicorp/cloudinit ~> 2.4`.
-These are module compatibility tests; older engines are not necessarily in the provider's own supported test matrix.
+This module requires Terraform or OpenTofu `>= 1.7`, `hetznercloud/hcloud ~> 1.70` and `hashicorp/cloudinit ~> 2.4`.
 
-## Before upgrading
+## Before you upgrade
 
-Back up the root configuration's state and commit its dependency lock file. Upgrade the module source
-and run `terraform init -upgrade` (or `tofu init -upgrade`). Review the plan before applying it.
-Child module lock files do not constrain the consuming root configuration.
+1. Back up the state of the root configuration that calls the module.
+2. Commit its `.terraform.lock.hcl`. A child module's lock file does not constrain the root.
+3. Change the module version in the root configuration.
+4. Run `terraform init -upgrade` or `tofu init -upgrade`.
+5. Run `terraform plan` or `tofu plan`. Review the plan and the lock file changes before applying anything.
 
-The minimum engine/provider versions and typed object inputs are intentional compatibility changes.
-Release incompatible changes in a new major version. Unknown object properties may be discarded by Terraform's object
-conversion: check property names against the generated input documentation.
+Check property names against the [documented inputs](../README.md#inputs). Terraform can silently discard
+unknown properties when converting a value to an object.
 
-Existing resource names and caller-supplied map keys remain stable. Retain those keys when upgrading.
-Changes to resource identity, server image, location, or user data can still trigger replacement according
-to the provider; no migration can make those configuration changes intrinsically non-destructive.
+Keep resource names and map keys stable. Changes to the image, location or user data can replace the server.
+The upgrade and import steps have not been tested in a live Hetzner project.
 
-## Checks
+## From v2.1 to v2.2
 
-CI discovers configurations and test suites from tracked files. Stage new files before checking discovery.
+Existing inline networks need no changes. If you choose the `network_attachments` map for an existing
+connection, [import the attachment](#taking-over-existing-resources) before applying the change.
+Keep inline networks if the server needs private connectivity on first boot.
 
-Run `terraform init -backend=false`, `terraform validate`, and `terraform test`
-(or the equivalent `tofu` commands). Initialize and validate the examples and
-placement-group and snapshot submodules separately. Also validate `tests/setup/` and each directory under `tests/fixtures/`. Tests mock cloud resources and use the
-real cloudinit provider to check payload rendering.
-No cloud credentials are needed and no real infrastructure is created.
+## From v1 to v2
 
-Before a production release, exercise creation, a second no-change plan, updates, and teardown in a
-disposable Hetzner project. Mocks do not verify live API behavior, quotas, or capacity.
+### Check versions and inputs
 
-## Provider coverage maintenance
+| v1                                      | v2                                                                                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Engine `>= 1.0`                         | `>= 1.7`                                                                                      |
+| `hetznercloud/hcloud ~> 1.49`           | `hetznercloud/hcloud ~> 1.70`                                                                 |
+| `hashicorp/cloudinit ~> 2.3`            | `hashicorp/cloudinit ~> 2.4`                                                                  |
+| `datacenter` output                     | Use `location`. The deprecated `datacenter` output always returns null.                       |
+| `allow_deprecated_images`               | The provider ignores this flag. For image discovery, use `image_selector.include_deprecated`. |
+| `networking = {}` for provider defaults | Omit `networking` or set it to null. An explicit object creates a public network block.       |
+| Untyped `private_network`               | Use the declared object type. An empty object still means no attachment.                      |
 
-Formr generates the [schema report](SCHEMA.md). With the module initialized,
-run `formr schema . -o docs/SCHEMA.md` to regenerate it and
-`formr check . --report docs/SCHEMA.md` to check for drift. Use the same engine
-and provider selections recorded in the report's provenance.
+Check both networking objects against the input types. Remove empty strings from `alias_ips`, which now defaults to `[]`.
+You can keep one inline network in `private_network` or move it to `private_networks`. Use only one of them.
 
-The current default policy checks inventory completeness and unresolved
-analysis. Strict interface coverage and exception annotations are not yet
-implemented, so a passing default check does not approve omitted fields.
+### Review the plan
 
-Regenerate README inputs/outputs with `terraform-docs -c .github/linters/.terraform-docs.yml .`.
-Repeat from the root with each submodule path in place of the final `.`.
-Resource IDs remain provider-managed. Deprecated fields are not reintroduced as new inputs.
+The server keeps its address, `hcloud_server.current[0]`, under the same module call. No state move is required.
+The default cloud-init payload preserves the v1 YAML, MIME metadata, gzip and base64 encoding.
+Terraform still ignores changes to `ssh_keys` after creation. Public IP assignment, ISO, rescue, backups,
+firewalls, labels, disk retention and graceful shutdown keep their v1 controls.
 
-## Server changes
+Expect refreshed image and server type lookups and a null `datacenter` if you expose it.
+As in v1, there is no `backup_window` output. The placement group module now exports server IDs
+through `servers`. The root adds `primary_disk_size`, `public_net`, `cloud_init_rendered`, its checksum
+`cloud_init_id` and [other server attributes](../README.md#outputs).
 
-Datacenter endpoints were removed by Hetzner. The module now uses the server type's architecture and
-per-location support data; it has no hard-coded server-type or datacenter lists. `location = null` delegates
-location selection to Hetzner. Temporary capacity is not used as a hard precondition.
+Stop if the upgrade alone would replace the server, detach a network or remove a placement group you still need.
 
-`image` accepts a name or numeric image ID. Alternatively set `image = null` and use `image_selector`,
-including `with_selector`, `most_recent`, `include_deprecated`, and `with_status`. A changing most-recent
-snapshot selection can cause server replacement. Snapshot lookups use the server architecture.
+Check any call with `create_server = false` and `placement_group.enabled = true`. In v1 the group count
+depended only on `placement_group.enabled`. In v2 this combination removes any group owned by the call.
+To keep it, declare a separate [placement group module](../modules/placement-group) with the same name,
+type and labels. For a server call named `server` and a new call named `placement_group`, add this block
+to the calling root and check that the plan moves the group without recreating it.
 
-`private_networks` is a map of attachments with `network_id` and/or `subnet_id`, `ip`, and `alias_ips`.
-The legacy single `private_network` input remains supported, including its empty-object default behavior;
-use one interface at a time. Prefer `subnet_id` for subnet selection and dependency ordering.
-Alias IPs default to `[]`. Multiple subnets of the same network are still subject to Hetzner's attachment rules.
+```hcl
+moved {
+  from = module.server.module.placement_group[0]
+  to   = module.placement_group
+}
+```
 
-Use `placement_group_id` for an existing group or `placement_group.enabled = true` to create one.
-Managed groups default to the server's name and type `spread`. `create_server = false` returns null server
-outputs and performs no image/type lookups or placement-group creation.
+## Taking over existing resources
 
-`timeouts.create` controls the server creation timeout. Public IP assignment, ISO, rescue, backups,
-firewalls, labels, disk retention, and graceful shutdown retain their existing controls.
+To switch an existing inline network to a separate attachment, rehearse the change in a disposable project first.
+An inline block has no resource address for a `moved` block.
 
-### User data
+1. Back up state and record the server ID, network ID and assigned addresses for each attachment.
+2. Remove the inline network inputs and add a matching `network_attachments` entry for each network. Do not apply yet.
+3. Import each connection into `module.<name>.hcloud_server_network.current["<key>"]` using
+   `<server_id>-<network_id>`. This example uses module `server` and key `backend`. Substitute your own IDs.
 
-The default cloud-init path retains the v1 YAML serialization, MIME metadata, gzip and base64 settings.
-A regression test compares its rendered payload byte-for-byte with the original configuration.
-For customization, `cloud_init.parts` is an ordered list of content/content_type/filename/merge_type objects.
-The generated YAML config part comes first unless `include_config = false`. `boundary` is configurable.
+   ```sh
+   terraform import 'module.server.hcloud_server_network.current["backend"]' 12345-67890
+   ```
 
-Raw `user_data` takes precedence and is passed through unchanged, including values unknown until apply.
-Set `cloud_init_enabled = false` to skip MIME rendering when supplying raw data. The rendering switch is
-explicit so computed raw payloads never determine resource counts. For no user data, leave it null and set
-`cloud_init_enabled = false`. Changing user data can replace a server. The `cloud_init_rendered` output
-contains the full sensitive payload; `user_data` reflects the provider's stored representation (normally a hash).
+4. Review the plan. The imported attachments should stay in place. Stop if Terraform proposes to detach and
+   reattach a network or replace the server. Check the server, network, subnet and IP against the existing connection.
 
-### Compatibility decisions
-
-`datacenter` remains as an always-null deprecated output. `allow_deprecated_images` remains an unused
-compatibility input because the provider no longer implements it. Use image discovery options instead.
-The deprecated backup-window output remains absent.
-
-The module retains `ignore_changes = [ssh_keys]` from v1. Terraform lifecycle arguments must be static.
-See [server ownership](ARCHITECTURE.md#left-out) for how to handle later key changes.
-
-New outputs expose primary disk size, public-network configuration, remaining supported server attributes,
-and cloud-init rendering/checksum. The placement-group submodule also exports its server IDs.
-
-### Manual snapshots
-
-The additive `modules/snapshot` submodule manages `hcloud_snapshot` independently of server creation.
-It exposes the server ID, description, labels, and create timeout; its output ID can be used as an image.
-Existing callers create no snapshots unless they invoke the submodule. The submodule has a separate `docs/SCHEMA.md`; regenerate and check it from that directory.
-
-### Separate network attachments
-
-`network_attachments` adds keyed `hcloud_server_network` resources without changing existing
-inline `private_network`/`private_networks` behavior. Each entry accepts exactly one of
-`network_id` or `subnet_id`, plus optional `ip` and `alias_ips`. Prefer a subnet resource's
-ID to establish dependency ordering. Attach each server to a given network only once.
-The new `network_attachments` output includes all attachment attributes; `network`
-continues to describe inline networks. `create_server = false` creates no attachments.
-
-Use inline networks for private-only servers or cloud-init that needs a
-private network immediately. Consumers needing completed attachments should reference
-the `network_attachments` output rather than only the server's `id`.
-
-Existing callers need no migration. If switching an existing server, back up state,
-remove its inline network configuration and import each existing attachment into
-`module.<name>.hcloud_server_network.current["<key>"]` using the provider's
-`<server_id>-<network_id>` import ID. Inline blocks cannot be migrated using a `moved`
-block. Review the plan before applying: do not apply a detach/reattach plan as an
-implicit migration. Changes to server, network, subnet, or IP can replace the attachment;
-alias IPs can be updated in place. Test migration in a disposable project first.
-
-See the [provider resource documentation](https://registry.terraform.io/providers/hetznercloud/hcloud/latest/docs/resources/server_network).
+See the [provider's import instructions](https://registry.terraform.io/providers/hetznercloud/hcloud/latest/docs/resources/server_network).

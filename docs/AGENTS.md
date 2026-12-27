@@ -30,7 +30,7 @@ Run the full gate before every commit and run it again after a hook modifies fil
 - Ask before adding any dependency, with its version, license, transitive cost and the standard-library alternative.
 - Documents describe the project as it is. Maintainer history and decision narratives do not belong in this repository.
 - Keep the Registry README in plain Markdown. Include a self-contained Usage example and link runnable examples.
-  Generate the reference tables and provider coverage with the tools in `docs/UPGRADING.md`. Never hand-edit their output.
+  Generate the reference tables and provider coverage as described under "Development checks" in `docs/CONTRIBUTING.md`. Never hand-edit their output.
 - American English throughout.
 
 ## Readable code
