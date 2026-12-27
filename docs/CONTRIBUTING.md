@@ -24,6 +24,7 @@ Assert observable behavior and compatibility guarantees instead of repeating imp
 
 Keep the [root report](SCHEMA.md) and [snapshot report](../modules/snapshot/docs/SCHEMA.md) up to date.
 Use the Formr commands in the [upgrade guide][upgrading] to regenerate and check both reports.
+Document resource ownership and reasons for omissions in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Documentation style
 

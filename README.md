@@ -25,6 +25,7 @@ module "server" {
 
 This registers your existing public key and injects it when creating the server. Replace the key
 path with your own; private key material stays on your machine.
+Terraform ignores changes to `ssh_keys` after server creation.
 
 ## Examples
 
@@ -45,8 +46,7 @@ The selector filters for the server architecture and can choose the most recent 
 `cloud_init.config` is rendered as YAML before the ordered `cloud_init.parts`. Use the part fields to
 control MIME filenames, content types, and merge behavior. `user_data` takes precedence over rendered
 cloud-init. Set `cloud_init_enabled = false` to skip rendering; with null `user_data`, no user data is
-sent. Initialization and SSH key injection happen at creation. Manage subsequent operating-system
-changes separately; the module ignores changes to the server's `ssh_keys` association.
+sent.
 
 ### Networking and placement
 
@@ -67,8 +67,8 @@ independently. Keep one owner for firewall and network associations.
 server creation and plans removal if the module already manages a server. Review plans before changing
 images, location, storage, or other settings that can replace infrastructure.
 
-The [snapshot submodule](modules/snapshot) captures a manual point-in-time image. Existing snapshots
-do not refresh when server files change; coordinate any required quiescing before capture.
+The [snapshot submodule](modules/snapshot) captures a manual point-in-time image. Coordinate any required
+quiescing before capture.
 
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
@@ -163,8 +163,9 @@ do not refresh when server files change; coordinate any required quiescing befor
 ## Contributing
 
 See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for local checks and contribution guidelines, and
-[UPGRADING.md](docs/UPGRADING.md) for compatibility and live acceptance checks. The generated
-[schema report](docs/SCHEMA.md) documents provider coverage and intentional omissions.
+[UPGRADING.md](docs/UPGRADING.md) for compatibility and live acceptance checks.
+The [architecture guide](docs/ARCHITECTURE.md) explains resource ownership and omissions.
+The [generated schema report](docs/SCHEMA.md) lists the provider fields.
 
 ## Authors
 

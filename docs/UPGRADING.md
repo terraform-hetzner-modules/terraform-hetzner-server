@@ -88,10 +88,8 @@ contains the full sensitive payload; `user_data` reflects the provider's stored 
 compatibility input because the provider no longer implements it. Use image discovery options instead.
 The deprecated backup-window output remains absent.
 
-Delete/rebuild protection remains coupled through `enable_protection`, matching the provider's constraints.
-`ignore_changes = [ssh_keys]` retains v1 behavior: injected SSH keys are creation-only. Terraform lifecycle
-arguments cannot generally be exposed as dynamic variables. Managing SSH access after creation remains
-an operating-system configuration task.
+The module retains `ignore_changes = [ssh_keys]` from v1. Terraform lifecycle arguments must be static.
+See [server ownership](ARCHITECTURE.md#left-out) for how to handle later key changes.
 
 New outputs expose primary disk size, public-network configuration, remaining supported server attributes,
 and cloud-init rendering/checksum. The placement-group submodule also exports its server IDs.
@@ -100,8 +98,7 @@ and cloud-init rendering/checksum. The placement-group submodule also exports it
 
 The additive `modules/snapshot` submodule manages `hcloud_snapshot` independently of server creation.
 It exposes the server ID, description, labels, and create timeout; its output ID can be used as an image.
-Existing callers create no snapshots unless they invoke the submodule. Snapshots do not refresh when
-server files change. The submodule has a separate `docs/SCHEMA.md`; regenerate and check it from that directory.
+Existing callers create no snapshots unless they invoke the submodule. The submodule has a separate `docs/SCHEMA.md`; regenerate and check it from that directory.
 
 ### Separate network attachments
 
@@ -112,9 +109,7 @@ ID to establish dependency ordering. Attach each server to a given network only 
 The new `network_attachments` output includes all attachment attributes; `network`
 continues to describe inline networks. `create_server = false` creates no attachments.
 
-Do not mix inline and separate network management for the same server. Separate resources
-attach after the server has been created, so they cannot provide networking during its
-initial boot. Use inline networks for private-only servers or cloud-init that needs a
+Use inline networks for private-only servers or cloud-init that needs a
 private network immediately. Consumers needing completed attachments should reference
 the `network_attachments` output rather than only the server's `id`.
 
