@@ -1,6 +1,6 @@
 # Upgrade guide
 
-This refresh targets `hetznercloud/hcloud ~> 1.70` and Terraform >= 1.7.
+This module requires `hetznercloud/hcloud ~> 1.70` and Terraform >= 1.7.
 The test matrix covers Terraform 1.7.5/1.16.6 and OpenTofu 1.8.8/1.13.1.
 The server module also requires `hashicorp/cloudinit ~> 2.4`.
 These are module compatibility tests; older engines are not necessarily in the provider's own supported test matrix.
@@ -12,7 +12,7 @@ and run `terraform init -upgrade` (or `tofu init -upgrade`). Review the plan bef
 Child module lock files do not constrain the consuming root configuration.
 
 The minimum engine/provider versions and typed object inputs are intentional compatibility changes.
-Use the next major module release. Unknown object properties may be discarded by Terraform's object
+Release incompatible changes in a new major version. Unknown object properties may be discarded by Terraform's object
 conversion: check property names against the generated input documentation.
 
 Existing resource names and caller-supplied map keys remain stable. Retain those keys when upgrading.
@@ -21,9 +21,11 @@ to the provider; no migration can make those configuration changes intrinsically
 
 ## Checks
 
+CI discovers configurations and test suites from tracked files. Stage new files before checking discovery.
+
 Run `terraform init -backend=false`, `terraform validate`, and `terraform test`
 (or the equivalent `tofu` commands). Initialize and validate the examples and
-placement-group and snapshot submodules separately. Tests mock cloud resources and use the
+placement-group and snapshot submodules separately. Also validate `tests/setup/` and each directory under `tests/fixtures/`. Tests mock cloud resources and use the
 real cloudinit provider to check payload rendering.
 No cloud credentials are needed and no real infrastructure is created.
 
@@ -42,6 +44,7 @@ analysis. Strict interface coverage and exception annotations are not yet
 implemented, so a passing default check does not approve omitted fields.
 
 Regenerate README inputs/outputs with `terraform-docs -c .github/linters/.terraform-docs.yml .`.
+Repeat from the root with each submodule path in place of the final `.`.
 Resource IDs remain provider-managed. Deprecated fields are not reintroduced as new inputs.
 
 ## Server changes

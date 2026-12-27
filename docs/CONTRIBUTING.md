@@ -1,131 +1,126 @@
-# Commit Message Format
+# Terraform Hetzner Modules - `terraform-hetzner-server` Repository Contributing Guidelines
 
-This specification is inspired by and supersedes the **Angular commit message format**.
+## Repository layout
 
-We have very precise rules over how our Git commit messages must be formatted.
-This format leads to **easier to read commit history**.
+The root defines the public interface and implementation. Put optional child modules in `modules/`,
+runnable configurations in `examples/`, and native tests in `tests/`. Maintainer guidance lives in `docs/`
+and CI, ownership and tool configuration live in `.github/`.
 
-Each commit message consists of a **header**, a **body**, and a **footer**.
+## Development checks
 
-```html
-<header>
-  <BLANK LINE>
-    <body>
-      <BLANK LINE> <footer></footer></BLANK></body
-  ></BLANK>
-</header>
-```
+Install Terraform, OpenTofu, Bun, pre-commit, terraform-docs, and TFLint, then run
+`pre-commit install` and `pre-commit run --all-files`. Stage any hook edits and repeat until two consecutive runs pass.
+The hooks format Terraform, regenerate root and submodule documentation, validate configurations,
+and check workflows, spelling, Markdown, and secrets. Shared configuration lives in `.github/linters/`.
 
-The `header` is mandatory and must conform to the [Commit Message Header](#commit-header) format.
+Run `terraform init -backend=false`, `terraform validate`, and `terraform test`
+(or the equivalent `tofu` commands). Initialize and validate examples, child modules, and test helpers too.
+Use `tests/*.tftest.hcl` for native test cases and `tests/setup/main.tf` for shared setup.
+Follow the [Terraform testing tutorial][testing_tutorial].
+Mock the `hcloud` provider so tests run without cloud credentials or live infrastructure.
+Use the real `cloudinit` provider to compare the default payload byte for byte with the v1 rendering.
+Validate the configurations in `tests/fixtures/` separately.
+Assert observable behavior and compatibility guarantees instead of repeating implementation details.
 
-The `body` is mandatory for all commits except for those of type "docs".
-When the body is present it must be at least 20 characters long and must conform to
-the [Commit Message Body](#commit-body) format.
+Keep the [root report](SCHEMA.md) and [snapshot report](../modules/snapshot/docs/SCHEMA.md) up to date.
+Use the Formr commands in the [upgrade guide][upgrading] to regenerate and check both reports.
 
-The `footer` is optional. The [Commit Message Footer](#commit-footer) format describes what the footer is used for and
-the structure it must have.
+## Documentation style
 
-## <a name="commit-header"></a>Commit Message Header
+Use a plain Markdown title, a short purpose statement, Usage, Examples, and module-specific
+configuration/lifecycle notes, followed by generated reference tables and Contributing, Authors,
+and License. Avoid images, badges, HTML headers, and generated HTML anchors in READMEs.
+
+Usage must be a small, complete module configuration that differs from the basic example. Declare
+required inputs and referenced resources; do not use ellipses or undefined references. Avoid routine
+provider setup tutorials. Explain provider configuration only when a non-obvious provider or unusual
+connection settings are essential. Keep provider blocks in example `versions.tf` files.
+
+Describe use cases instead of recipes for unrelated applications. The full example must show every
+input and nested field, with alternatives and prerequisites explained. Use separate configurations
+where settings are mutually exclusive or installation stages require separate plans. Keep examples
+runnable; do not combine incompatible settings just to list them.
+
+## Continuous integration and releases
+
+Testing and Super-Linter run independently on pushes and pull requests targeting `main` or `next`.
+Both also support manual dispatch. Testing runs the full pre-commit gate and TFLint before the engine matrix.
+After its own checks pass on a push, it dispatches the standalone Release workflow with the tested SHA.
+Super-Linter does not gate that dispatch. Release rejects a tested SHA if the branch has advanced.
+
+All workflows default to zero token permissions; jobs receive only the permissions they need.
+Actions are pinned to commit SHAs. Renovate configuration is in `.github/renovate.json`.
+Releases use the repository's `GITHUB_TOKEN`; no personal access token is required.
+Manual Release runs may omit the SHA to release the selected branch head; use a tested SHA when possible.
+
+semantic-release uses `.releaserc` and conventional commits to publish release notes, tags,
+and the changelog. Configure repository rules to allow its authorized release writes.
+The selected branch must contain a version tag. Include tests for changes to module behavior.
+
+## ℹ️ Commit Message Format
+
+Follow [Conventional Commits][conventional_commits]. Start the body with objective bullet points and wrap every line at 72 columns.
 
 ```text
-<type>(<scope>): <short summary>
-  │       │             │
-  │       │             └─⫸ Summary in present tense. Not capitalized. No period at the end.
-  │       │
-  │       └─⫸ Commit Scope: modules|example|tests|make|scripts|docs
-  │
-  └─⫸ Commit Type: feat|fix|docs|refactor|test|chore|build|ci
+<type>(<scope>): <summary>
+
+- <objective change>
+- <objective change>
+
+<one objective paragraph: why the change was needed>
+
+Fixes #<issue>
+BREAKING CHANGE: <what breaks and how to migrate>
 ```
 
-The `<type>` and `<summary>` fields are mandatory, the `(<scope>)` field is optional.
+### Header
 
-### Type
+The scope is optional. Use a lowercase type and an imperative, lowercase summary with no trailing period.
 
-Must be one of the following:
+| Type       | Use                                  |
+| ---------- | ------------------------------------ |
+| `feat`     | A new feature                        |
+| `fix`      | A bug fix                            |
+| `docs`     | Documentation only                   |
+| `refactor` | A change that neither fixes nor adds |
+| `test`     | Tests only                           |
+| `build`    | The build system or dependencies     |
+| `ci`       | The CI configuration                 |
+| `chore`    | Anything else that does not release  |
 
-- **feat**: New features
-- **fix**: Bugfixes
-- **docs**: Documentation changes
-- **refactor**: Code changes which neither add features nor fix bugs
-- **test**: Adding tests or improving upon existing tests
-- **chore**: Miscellaneous maintenance tasks which can generally be ignored
-- **build**: Changes or improvements to the build tool or to the projects dependencies (_supported Scopes_: `make`)
-- **ci**: Changes to CI configuration files and scripts (_supported Scopes_: `actions`)
+A `feat` commit releases a minor version and a `fix` commit releases a patch. Breaking changes release a major version.
+Split mixed work into separate commits.
 
 ### Scopes
 
-The following is the list of supported scopes:
+| Scope                  | Covers                                                 |
+| ---------------------- | ------------------------------------------------------ |
+| `modules`, `module/*`  | Root module, shared interfaces or a named child module |
+| `example`, `example/*` | Examples or one named example                          |
+| `tests`, `tests/*`     | Test suite or one subject                              |
+| `actions`              | Workflows, hooks and dependency updates                |
+| `docs`                 | Repository documentation                               |
 
-- `modules` - Changes affecting a multitude of collections at once
-- `module/*` - Changes affecting single collections
-- `example` - Changes affecting a multitude of roles at once
-- `example/*` - Changes affecting single roles
-- `tests` - Changes affecting a multitude of roles at once
-- `tests/*` - Changes affecting single roles
-- `make`
-- `scripts`
-- `docs`
+### Body
 
-### Summary
+A body is required for every type except `docs`. Use at least 20 characters. The bullets state what changed and the closing
+paragraph states why. Neither narrates how the change was found.
 
-Use the summary field to provide a succinct description of the change:
+### Footer
 
-- use the imperative, present tense: "change" not "changed" nor "changes"
-- don't capitalize the first letter
-- no dot (.) at the end
+Footers hold only `Fixes #<issue>` and `Closes #<issue>` references and `BREAKING CHANGE: <what breaks and how to migrate>`.
 
-#### <a name="commit-body"></a>Commit Message Body
+### Reverts
 
-Just as in the summary, use the imperative, present tense: "fix" not "fixed" nor "fixes".
+Use `revert:` followed by the original header. Include `This reverts commit <SHA>` and explain the reason in the body.
 
-Explain the motivation for the change in the commit message body. This commit message should explain _why_ you are
-making the change.
-You can include a comparison of the previous behavior with the new behavior in order to illustrate the impact of the
-change.
+<!-- INTERNAL REFERENCES -->
 
-#### <a name="commit-footer"></a>Commit Message Footer
+<!-- File references -->
 
-The footer can contain information about breaking changes and deprecations and is also the place to reference GitHub
-issues, Jira tickets, and other PRs that this commit closes or is related to.
-For example:
+[upgrading]: UPGRADING.md
 
-```text
-BREAKING CHANGE: <breaking change summary>
-<BLANK LINE>
-<breaking change description + migration instructions>
-<BLANK LINE>
-<BLANK LINE>
-Fixes #<issue number>
-```
+<!-- Third-party -->
 
-or
-
-```text
-DEPRECATED: <what is deprecated>
-<BLANK LINE>
-<deprecation description + recommended update path>
-<BLANK LINE>
-<BLANK LINE>
-Closes #<pr number>
-```
-
-Breaking Change section should start with the phrase "BREAKING CHANGE: " followed by a summary of the breaking change, a
-empty line, and a detailed description of the breaking change that also includes migration instructions.
-
-Similarly, a Deprecation section should start with "DEPRECATED: " followed by a short description of what is deprecated,
-a empty line, and a detailed description of the deprecation that also mentions the recommended update path.
-
-### Revert commits
-
-If the commit reverts a previous commit, it should begin with `revert:`, followed by the header of the reverted commit.
-
-The content of the commit message body should contain:
-
-- information about the SHA of the commit being reverted in the following format: `This reverts commit <SHA>`,
-- a clear description of the reason for reverting the commit message.
-
----
-
-_This file is based on
-the [Angular Contribution Guidelines](https://github.com/angular/angular/blob/main/CONTRIBUTING.md?plain=1)_.
-It has been tweaked to use _this_ project's recommendations for commit scope etc..
+[testing_tutorial]: https://developer.hashicorp.com/terraform/tutorials/configuration-language/test
+[conventional_commits]: https://www.conventionalcommits.org/en/v1.0.0/
