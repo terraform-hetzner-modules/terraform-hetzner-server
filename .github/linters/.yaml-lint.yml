@@ -1,0 +1,30 @@
+---
+# yamllint configuration - see
+# https://yamllint.readthedocs.io/en/stable/rules.html
+
+# Prettier owns the layout of YAML files. The rules below only stop yamllint
+# from asking for a different layout. Everything else follows its defaults, so
+# real mistakes such as duplicate keys still fail the check.
+extends: default
+
+rules:
+  # Prettier writes `{ key: value }` with spaces, and `{}` without.
+  braces:
+    min-spaces-inside: 0
+    max-spaces-inside: 1
+
+  # Prettier puts one space before a comment and keeps its indentation.
+  comments:
+    min-spaces-from-content: 1
+  comments-indentation: disable
+
+  # Our files hold a single document, so the opening `---` stays optional.
+  document-start: disable
+
+  # Prettier wraps at the print width from .pre-commit-config.yaml. It leaves
+  # only long comments and strings, where a warning asks for nothing useful.
+  line-length: disable
+
+  # GitHub Actions uses `on` as a key, which YAML 1.1 reads as a boolean.
+  truthy:
+    check-keys: false

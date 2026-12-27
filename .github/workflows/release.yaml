@@ -1,5 +1,8 @@
 name: Release
 
+# Testing dispatches this workflow after a green push and hands it the commit
+# it tested. A branch that has moved on since is refused. The first version is
+# published by hand with `bootstrap`; after that, releases are automatic.
 on:
   workflow_dispatch:
     inputs:
@@ -7,6 +10,11 @@ on:
         description: Optional tested commit; must still be the selected branch head
         required: false
         type: string
+      bootstrap:
+        description: Publish the first 0.1.0 release from main (requires no existing version tags)
+        required: false
+        default: false
+        type: boolean
 
 permissions: {}
 
@@ -16,43 +24,101 @@ defaults:
 
 concurrency:
   group: ${{ github.workflow }}
-  # Finish an in-progress release before starting another one.
+  # Never cancelled. A half-cancelled release is a tag with no assets.
   cancel-in-progress: false
 
 jobs:
   release:
     name: Prepare and publish the release
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next'
+    if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' }}
     runs-on: ubuntu-latest
+    # Generous on purpose: reaching it stops a release halfway.
+    timeout-minutes: 30
     permissions:
-      contents: write # Publish tags, releases, and the changelog commit.
-      issues: write # Comment on issues included in a release.
-      pull-requests: write # Comment on pull requests included in a release.
+      contents: write # create the tag, the release and the changelog commit
+      issues: write # semantic-release comments on a failed release
+      pull-requests: write # semantic-release comments on released pull requests
     steps:
-      - name: Checkout selected branch
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # Check the live branch tip even if this run waited in the queue.
           ref: ${{ github.ref }}
-          fetch-depth: 0
           persist-credentials: false
+          # semantic-release needs the history and tags to decide the version.
+          fetch-depth: 0
 
-      - name: Check release inputs
+      # Without a version to compare against, semantic-release publishes 1.0.0.
+      # It counts only plain versions the branch contains, so this does too.
+      - name: Decide what to release
+        id: plan
         env:
           TESTED_SHA: ${{ inputs.sha }}
+          BOOTSTRAP_RELEASE: ${{ inputs.bootstrap }}
+          IS_TEMPLATE: ${{ github.event.repository.is_template }}
         run: |
           if [[ -n "${TESTED_SHA}" && "${TESTED_SHA}" != "$(git rev-parse HEAD)" ]]; then
             echo "::error::The branch has advanced since testing. Run Testing again before releasing." >&2
             exit 1
           fi
 
+          version='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          all="$(git tag --list | grep -E "${version}" || true)"
+          contained="$(git tag --merged HEAD | grep -E "${version}" || true)"
+
+          # A template is copied, not installed, so it never gets a version.
+          # In a repository made from one, this check does nothing.
+          if [[ "${IS_TEMPLATE}" == "true" && "${BOOTSTRAP_RELEASE}" == "true" ]]; then
+            echo "::error::This is a template repository, which never gets a release." >&2
+            exit 1
+          elif [[ "${IS_TEMPLATE}" == "true" ]]; then
+            echo "::notice::This is a template repository, which never gets a release."
+            mode=none
+          elif [[ "${BOOTSTRAP_RELEASE}" == "true" ]]; then
+            if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+              echo "::error::The first 0.1.0 release must come from main." >&2
+              exit 1
+            fi
+            if [[ -n "${all}" ]]; then
+              echo "::error::A version already exists. Use semantic-release, or recover a partial release by hand." >&2
+              exit 1
+            fi
+            mode=first
+          elif [[ -z "${all}" ]]; then
+            echo "::notice::No version exists yet, so nothing is released. Run Release by hand with 'bootstrap' to publish 0.1.0."
+            mode=none
+          elif [[ -z "${contained}" ]]; then
+            echo "::error::This branch does not contain the last version. Merge main into it first." >&2
+            exit 1
+          else
+            mode=next
+          fi
+
+          echo "mode=${mode}" >>"${GITHUB_OUTPUT}"
+
+      # The first release cannot come from semantic-release: with no version
+      # tag to compare against it proposes 1.0.0. This path publishes exactly
+      # 0.1.0 and creates the tag every later release is measured from.
+      - name: Publish the initial 0.1.0 release
+        if: ${{ steps.plan.outputs.mode == 'first' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create v0.1.0 \
+            --target "$(git rev-parse HEAD)" \
+            --title v0.1.0 \
+            --generate-notes
+
       - name: Set up Node.js
+        if: ${{ steps.plan.outputs.mode == 'next' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.0
           package-manager-cache: false
 
-      - name: Semantic Release
-        uses: cycjimmy/semantic-release-action@9e1f8a3ef91f1097285028e799a5fb8bb90e8899 # v8.1.0
+      - name: Prepare and publish the release
+        if: ${{ steps.plan.outputs.mode == 'next' }}
+        uses: cycjimmy/semantic-release-action@03595b5eaf44910cf239ff20904cc52d410f97d4 # v8.1.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -63,7 +129,7 @@ jobs:
               'next'
             ]
           extra_plugins: |
-            @semantic-release/changelog@6.0.3
-            @semantic-release/exec@7.0.3
-            @semantic-release/git@10.0.1
-            conventional-changelog-conventionalcommits@8.0.0
+            @semantic-release/changelog@7.0.0
+            @semantic-release/exec@7.1.0
+            @semantic-release/git@11.0.1
+            conventional-changelog-conventionalcommits@9.3.1

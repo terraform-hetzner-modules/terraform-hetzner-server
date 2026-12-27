@@ -9,9 +9,9 @@ MD012:
 # MD013/line-length : Line length : https://github.com/DavidAnson/markdownlint/blob/v0.34.0/doc/md013.md
 MD013:
   # Number of characters
-  line_length: 240
+  line_length: 400
   # Number of characters for headings
-  heading_line_length: 350
+  heading_line_length: 300
   # Number of characters for code blocks
   code_block_line_length: 120
   # Include code blocks
@@ -24,16 +24,22 @@ MD013:
 # MD033/no-inline-html : Inline HTML : https://github.com/DavidAnson/markdownlint/blob/v0.34.0/doc/md033.md
 MD033:
   # Allowed elements
-  allowed_elements: ["img", "a", "p", "h1", "h2", "code"]
-
-# README titles use HTML headings beneath the project logos.
-MD041: false
+  # Keep h2 and code for module reference documentation.
+  allowed_elements: ["img", "a", "p", "picture", "source", "h1", "div", "h2", "code"]
 
 # MD034/no-bare-urls : Bare URL used : https://github.com/DavidAnson/markdownlint/blob/v0.34.0/doc/md034.md
-# NOTE: disabled because the tables in the READMEs might contain chart values which are bare URLs
+# NOTE: disabled because tables and reference-style links may contain bare URLs
 MD034: false
 
 # MD036/no-emphasis-as-heading : Emphasis used instead of a heading : https://github.com/DavidAnson/markdownlint/blob/v0.34.0/doc/md036.md
 MD036:
   # Punctuation characters
-  punctuation: ".,;:!?。，；：！？"
+  punctuation: ".,;:!?。，；：！？*"
+
+# MD041/first-line-heading : First line in file should be a top level heading : https://github.com/DavidAnson/markdownlint/blob/v0.34.0/doc/md041.md
+MD041: false
+
+# MD028/no-blanks-blockquote : Blank line inside blockquote : https://github.com/DavidAnson/markdownlint/blob/v0.34.0/doc/md028.md
+# NOTE: disabled because the documentation uses GitHub alert callouts (`> [!WARNING]`), and two
+# consecutive callouts must be separated by a blank line or they render as one merged block.
+MD028: false
