@@ -118,6 +118,9 @@ jobs:
 
       - name: Prepare and publish the release
         if: ${{ steps.plan.outputs.mode == 'next' }}
+        # The warning about a missing package.json is expected. .releaserc
+        # lists our plugins and leaves npm out. Never set skip_npm_plugin: it
+        # replaces that list, and the changelog would no longer be written.
         uses: cycjimmy/semantic-release-action@03595b5eaf44910cf239ff20904cc52d410f97d4 # v8.1.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
