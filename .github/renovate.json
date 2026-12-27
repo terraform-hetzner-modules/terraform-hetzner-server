@@ -1,25 +1,72 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:recommended",
-    ":semanticCommits",
-    "helpers:pinGitHubActionDigests"
-  ],
+  "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests", ":enablePreCommit"],
   "packageRules": [
     {
-      "matchManagers": [
-        "terraform"
-      ],
-      "groupName": "Terraform providers"
+      "matchManagers": ["terraform"],
+      "groupName": "Terraform providers",
+      "description": "Review provider constraints across the module and its examples together."
     },
     {
-      "matchManagers": [
-        "github-actions"
-      ],
-      "groupName": "GitHub Actions"
+      "matchManagers": ["github-actions"],
+      "groupName": "GitHub Actions",
+      "description": "Check action updates against the same Terraform and OpenTofu matrix."
+    },
+    {
+      "matchDepNames": ["semantic-release", "@semantic-release/**", "conventional-changelog-conventionalcommits"],
+      "groupName": "semantic-release",
+      "description": "semantic-release and its plugins depend on each other, so they are updated and tested together."
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["major"],
+      "minimumReleaseAge": "14 days",
+      "description": "A major action release waits two weeks before it is proposed, which is about how long a first patch release takes to appear. The action that performs releases is the wrong place to be first. Minor and patch updates are not delayed."
+    },
+    {
+      "matchPackageNames": ["hashicorp/terraform"],
+      "groupName": "Terraform CLI",
+      "description": "Run the hooks with the same Terraform version as the upper matrix entry."
     }
   ],
   "pre-commit": {
     "enabled": true
-  }
+  },
+  "assignees": ["MVProwess"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The semantic-release plugins the Release workflow installs.",
+      "managerFilePatterns": ["/^\\.github/workflows/release\\.yaml$/"],
+      "matchStrings": [
+        "\\s(?<depName>@semantic-release/[a-z-]+|conventional-changelog-conventionalcommits)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"
+      ],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "The Prettier version the prettier-format hook runs through 'bun x', annotated with a '# renovate:' comment. :enablePreCommit updates the hook repositories' revisions but not a version inside a local hook's entry.",
+      "managerFilePatterns": ["/^\\.pre-commit-config\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>[a-z-]+?) depName=(?<depName>\\S+)\\s*\\n\\s*entry: bun x prettier@(?<currentValue>[0-9][^\\s]*)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the terraform-docs installation used by the hooks current.",
+      "managerFilePatterns": ["/^\\.github/workflows/testing\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>go) depName=(?<depName>\\S+)\\s+TERRAFORM_DOCS_VERSION: (?<currentValue>v[0-9.]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "Keep the minimum supported engine versions fixed when updating the upper matrix versions.",
+      "managerFilePatterns": ["/^\\.github/workflows/testing\\.yaml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>github-releases) depName=(?<depName>hashicorp/terraform|opentofu/opentofu)\\s+version: (?<currentValue>[0-9.]+)"
+      ],
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ]
 }

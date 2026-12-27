@@ -11,6 +11,7 @@ jobs:
   stale:
     name: Mark issues and PRs as stale
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       issues: write # Label and close inactive issues.
       pull-requests: write # Label and close inactive pull requests.
@@ -20,10 +21,8 @@ jobs:
         with:
           # see https://github.com/actions/stale#all-options
           repo-token: ${{ secrets.GITHUB_TOKEN }}
-          close-issue-label: stale
-          close-issue-message: false
-          close-pr-label: stale
-          close-pr-message: false
+          close-issue-message: "This issue has been automatically closed because it has not had recent activity."
+          close-pr-message: "This PR has been automatically closed because it has not had recent activity."
           days-before-stale: 30
           days-before-close: 60
           exempt-issue-labels: pinned, security

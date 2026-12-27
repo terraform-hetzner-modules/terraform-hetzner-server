@@ -31,6 +31,9 @@
 # IntelliJ IDEA
 .idea/*
 
+# JetBrains Fleet
+.fleet/*
+
 # VS Code
 .vscode/*
 ###>
@@ -43,9 +46,10 @@ secrets/*
 .env
 .env.*
 !.env.example
+!.env.template
 ###>
 
-###> source/sources ###
+###> source/terraform ###
 
 # Local .terraform directories
 **/.terraform/*
@@ -96,6 +100,6 @@ terraform.rc
 __pycache__/
 
 # distribution
-dist/*
-build/*
+/dist/
+/build/
 ###>

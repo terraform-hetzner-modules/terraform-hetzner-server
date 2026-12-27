@@ -4,6 +4,7 @@ repos:
     hooks:
       - id: check-yaml
         args: ["--allow-multiple-documents"]
+      - id: check-executables-have-shebangs
       - id: end-of-file-fixer
       - id: trailing-whitespace
       - id: mixed-line-ending
@@ -13,7 +14,8 @@ repos:
     rev: v0.49.1
     hooks:
       - id: markdownlint
-        exclude: ^CHANGELOG\.md$
+        # Formr controls the layout of its schema reports.
+        exclude: ^(modules/[^/]+/)?(CHANGELOG\.md|docs/SCHEMA\.md)$
         args:
           - "-c"
           - ".github/linters/.markdown-lint.yml"
@@ -24,7 +26,7 @@ repos:
       - id: actionlint
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.30.1
+    rev: v1.31.1
     hooks:
       - id: zizmor
         args:
@@ -38,13 +40,14 @@ repos:
         exclude: ^CHANGELOG\.md$
         args:
           - "--config"
-          - ".github/linters/typos.toml"
+          - ".github/linters/.typos.toml"
 
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
     hooks:
       - id: gitleaks
         name: "Scan for potentially leaked secret values using 'gitleaks'"
+        args: ["--config=.github/linters/.gitleaks.toml"]
 
   # Terraform sources
   - repo: https://github.com/antonbabenko/pre-commit-terraform
@@ -52,18 +55,18 @@ repos:
     hooks:
       - id: terraform_fmt
       - id: terraform_docs
-        # Document the public root and submodules without fixture READMEs.
-        files: ^([^/]+|modules/(snapshot|placement-group)/[^/]+)\.tf$
+        # Document the root and the modules in modules/, but no test fixtures.
+        files: ^(modules/[^/]+/)?[^/]+\.tf$
         args:
           - "--args=--config=.github/linters/.terraform-docs.yml"
           - "--args=--lockfile=false"
       - id: terraform_tflint
-        exclude: ^tests/
+        exclude: (^|/)tests/
         args:
           - "--args=--config=__GIT_WORKING_DIR__/.github/linters/.tflint.hcl"
       - id: terraform_tflint
         name: Terraform lint (test helpers)
-        files: ^tests/.*\.tf$
+        files: (^|/)tests/.*\.tf$
         args:
           - "--args=--config=__GIT_WORKING_DIR__/.github/linters/.tflint.hcl"
           # HashiCorp's test helpers put variables and outputs in main.tf.
@@ -73,3 +76,23 @@ repos:
           - "--tf-init-args=-backend=false"
           - "--tf-init-args=-input=false"
           - "--hook-config=--parallelism-limit=1"
+
+  # Local hooks
+  - repo: local
+    hooks:
+      - id: prettier-format
+        name: Prettier format
+        # The print width is set here rather than in a Prettier configuration
+        # file, so that no file exists only to carry one option.
+        # renovate: datasource=npm depName=prettier
+        entry: bun x prettier@3.10.3 --write --print-width 120
+        language: system
+        files: \.(md|json|ya?ml)$
+        # terraform-docs owns the README tables and Formr writes the schema reports.
+        exclude: ^(modules/[^/]+/)?(CHANGELOG\.md|README\.md|docs/SCHEMA\.md)$
+        # Without this, pre-commit can batch matched files across several
+        # parallel invocations; concurrent 'bun x' processes then race to
+        # resolve/install the same 'prettier' package into a cold cache,
+        # which fails with "could not determine executable to run for
+        # package prettier" on the losing side.
+        require_serial: true

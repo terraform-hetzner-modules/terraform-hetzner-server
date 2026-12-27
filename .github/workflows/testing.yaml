@@ -19,7 +19,9 @@ concurrency:
 
 jobs:
   test:
+    needs: [lint]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read # Check out modules, examples, and tests.
     strategy:
@@ -29,10 +31,12 @@ jobs:
           - engine: terraform
             version: 1.7.5
           - engine: terraform
+            # renovate: datasource=github-releases depName=hashicorp/terraform
             version: 1.16.6
           - engine: tofu
             version: 1.8.8
           - engine: tofu
+            # renovate: datasource=github-releases depName=opentofu/opentofu
             version: 1.13.1
     steps:
       - name: Checkout
@@ -57,8 +61,15 @@ jobs:
       - name: Validate modules, examples, and behavior
         env:
           TF_ENGINE: ${{ matrix.engine }}
+          TF_EXPECTED_VERSION: ${{ matrix.version }}
           TF_IN_AUTOMATION: "1"
         run: |
+          actual_version=$("$TF_ENGINE" version -json | jq -r '.terraform_version')
+          if [[ "$actual_version" != "$TF_EXPECTED_VERSION" ]]; then
+            printf 'Expected %s %s, got %s\n' "$TF_ENGINE" "$TF_EXPECTED_VERSION" "$actual_version" >&2
+            exit 1
+          fi
+
           "$TF_ENGINE" fmt -check -recursive
           # Discover tracked configurations, including nested modules and test helpers.
           mapfile -t directories < <(
@@ -74,10 +85,24 @@ jobs:
             "$TF_ENGINE" -chdir="$directory" init -backend=false -input=false -no-color
             "$TF_ENGINE" -chdir="$directory" validate -no-color
           done
-          "$TF_ENGINE" test -no-color
+
+          # Run every test suite, including those of the modules in modules/.
+          mapfile -t test_directories < <(
+            git ls-files -z -- '*.tftest.hcl' |
+              while IFS= read -r -d '' test_file; do
+                dirname "$(dirname "$test_file")"
+              done | sort -u
+          )
+          # Keep going after a failure, so that one run reports all of them.
+          test_status=0
+          for directory in "${test_directories[@]}"; do
+            "$TF_ENGINE" -chdir="$directory" test -no-color || test_status=1
+          done
+          exit "$test_status"
 
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read # Check out the Terraform configuration to lint.
     steps:
@@ -86,6 +111,25 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+
+      - name: Set up Terraform for the hooks
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.16.6
+          terraform_wrapper: false
+
+      - name: Install terraform-docs
+        env:
+          # renovate: datasource=go depName=github.com/terraform-docs/terraform-docs
+          TERRAFORM_DOCS_VERSION: v0.25.1
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install "github.com/terraform-docs/terraform-docs@$TERRAFORM_DOCS_VERSION"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
       - name: Set up TFLint
         uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
         with:
@@ -93,6 +137,11 @@ jobs:
 
       - name: Initialize TFLint
         run: tflint --init --config="$GITHUB_WORKSPACE/.github/linters/.tflint.hcl"
+
+      - name: Run all pre-commit hooks
+        uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+        with:
+          extra_args: --all-files
 
       - name: Lint Terraform
         run: |
@@ -105,7 +154,7 @@ jobs:
           for directory in "${directories[@]}"; do
             args=(--chdir="$directory" --format compact --config="$GITHUB_WORKSPACE/.github/linters/.tflint.hcl")
             # Test helpers follow HashiCorp's single-file main.tf examples.
-            if [[ "$directory" == tests || "$directory" == tests/* ]]; then
+            if [[ "/$directory/" == */tests/* ]]; then
               args+=(--disable-rule=terraform_standard_module_structure)
             fi
             tflint "${args[@]}"
@@ -114,8 +163,12 @@ jobs:
   dispatch:
     name: Dispatch a release
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     needs: [test, lint]
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next')
+    if: >-
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next') &&
+      needs.test.result == 'success' && needs.lint.result == 'success'
     permissions:
       actions: write # Dispatch release.yaml after all tests and lint succeed.
     steps:

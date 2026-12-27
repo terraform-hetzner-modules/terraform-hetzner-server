@@ -17,6 +17,7 @@ jobs:
   lint:
     name: Super-Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read # Check out the source to lint.
     steps:
@@ -36,8 +37,22 @@ jobs:
           MULTI_STATUS: false
           ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: false
           VALIDATE_ALL_CODEBASE: true
-          FILTER_REGEX_EXCLUDE: (^|/)(CHANGELOG\.md|secrets/)
-          VALIDATE_GITHUB_ACTIONS: true
-          VALIDATE_GITHUB_ACTIONS_ZIZMOR: true
-          VALIDATE_JSON: true
-          VALIDATE_MARKDOWN: true
+          FILTER_REGEX_EXCLUDE: (^|/)(CHANGELOG\.md$|docs/SCHEMA\.md$|secrets/)
+          # Provider identifiers and generated tables produce false positives.
+          VALIDATE_SPELL_CODESPELL: false
+          VALIDATE_NATURAL_LANGUAGE: false
+          VALIDATE_JSCPD: false
+          # Prettier is authoritative
+          VALIDATE_BIOME_FORMAT: false
+          VALIDATE_BIOME_LINT: false
+          # The pre-commit hooks own formatting, with their own versions and
+          # options. This image bundles other versions and does not know them.
+          VALIDATE_JSON_PRETTIER: false
+          VALIDATE_MARKDOWN_PRETTIER: false
+          VALIDATE_YAML_PRETTIER: false
+          VALIDATE_SHELL_SHFMT: false
+          # Terraform formatting runs in the hooks and both engines in Testing.
+          VALIDATE_TERRAFORM_FMT: false
+          # TFLint runs in the hooks and in Testing, which know that test helpers
+          # keep their outputs in main.tf. This image does not.
+          VALIDATE_TERRAFORM_TFLINT: false

@@ -1,4 +1,23 @@
+---
+# Checkov configuration - see
+# https://www.checkov.io/2.Basics/CLI%20Command%20Reference.html
+
+# CKV_GHA_7 requires workflow_dispatch inputs to be empty, so that a build's
+# output cannot be influenced by whoever triggered it. Release takes two, and
+# both are deliberate:
+#
+#   sha        the commit Testing verified. It cannot change what is built -
+#              the job refuses to continue when it does not match HEAD.
+#   bootstrap  publishes exactly 0.1.0, because semantic-release cannot
+#              produce a first release with no tag to measure from. It is
+#              guarded to main with no existing vX.Y.Z tags.
+#
+# When a later review retires `bootstrap`, narrow this suppression to
+# `sha` alone. Checkov cannot skip one check for one file, so it
+# is skipped repository-wide.
 skip-check:
+  - CKV_GHA_7
+
   # Terraform module sources do not use a git url with a commit hash revision
   # ref: https://docs.prismacloud.io/en/enterprise-edition/policy-reference/supply-chain-policies/terraform-policies/ensure-terraform-module-sources-use-git-url-with-commit-hash-revision
   - CKV_TF_1
